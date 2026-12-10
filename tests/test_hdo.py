@@ -152,6 +152,12 @@ class ScheduleTests(unittest.TestCase):
         self.assertFalse(st.active)
         self.assertEqual((st.start, st.end), (at(2026, 11, 13, 12, 0), at(2026, 11, 15, 22, 0)))
 
+    def test_long_window_keeps_its_start_on_the_third_day(self) -> None:
+        s = hdo.select_schedule(CASY, "TOU", "D61d", "d61")
+        st = hdo.state_at(s, at(2026, 11, 15, 12, 0))  # Sunday; NT runs since Friday noon
+        self.assertTrue(st.active)
+        self.assertEqual((st.start, st.end), (at(2026, 11, 13, 12, 0), at(2026, 11, 15, 22, 0)))
+
     def test_always_valid_period(self) -> None:
         s = hdo.select_schedule(CASY, "PH", "D45d", "PH20_1")  # 1900-01-01..9999-12-31
         st = hdo.state_at(s, at(2030, 6, 3, 7, 0))  # Monday, gap 06:45-07:45
@@ -186,6 +192,16 @@ class ValidationTests(unittest.TestCase):
 
     def test_bad_weekday_rejected(self) -> None:
         self._assert_rejected(self._broken(lambda d: d.update(denVTydnu=8)))
+
+    def test_error_message_stays_short(self) -> None:
+        data = self._broken(lambda d: d["casy"][0].update(od="9" * 1_000_000))
+        with self.assertRaises(hdo.HdoDataError) as ctx:
+            hdo.select_schedule(data, "VERSACOM", D25, "168")
+        self.assertLessEqual(len(str(ctx.exception)), 200)  # it ends up in the HA log
+
+    def test_deeply_nested_json_is_a_value_error(self) -> None:
+        with self.assertRaises(ValueError):  # the only data error the callers catch
+            hdo.loads(b"[" * 8_000_000)
 
     def test_top_level_must_be_a_list(self) -> None:
         with self.assertRaises(hdo.HdoDataError):
