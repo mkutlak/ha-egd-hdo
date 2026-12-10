@@ -13,6 +13,8 @@ Data quirks (see tests/fixtures for real samples):
 - A period starting in year 9999 repeats every year and may wrap New Year;
   an end in year 9999 means "no end".
 - ``23:59`` is the end of the day. A weekday missing from ``dny`` has no NT.
+- A window can run for days (weekend tariffs: Friday noon to Sunday evening),
+  and a few schedules are always on.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from itertools import product
+import json
 import re
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -38,6 +41,9 @@ _DIGITS_RE = re.compile(r"\d{1,4}")
 
 class HdoDataError(ValueError):
     """EG.D data does not have the expected shape."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message[:200])  # messages quote untrusted values and get logged
 
 
 Interval = tuple[int, int]  # NT from/to, minutes after local midnight
@@ -110,6 +116,14 @@ def normalize_psc(value: str) -> str:
     return psc
 
 
+def loads(body: bytes | bytearray) -> Any:
+    """Decode a JSON body from EG.D; every failure is a ValueError."""
+    try:
+        return json.loads(body)
+    except RecursionError as err:  # megabytes of "[" overflow the decoder's stack
+        raise HdoDataError("JSON is nested too deep") from err
+
+
 def regions_for_psc(rows: Any, psc: str) -> list[str]:
     """EG.D regions serving ``psc`` (data from the /region endpoint)."""
     return sorted(
@@ -174,7 +188,7 @@ def state_at(schedule: Schedule, now: datetime) -> State:
     today = now.astimezone(TZ).date()
     if schedule.intervals_on(today) is None:  # tomorrow may be published
         return State(None, None, None, _instant(today + timedelta(days=1), 0))
-    windows, horizon = _windows(schedule, today - timedelta(days=1))
+    windows, horizon = _windows(schedule, today)
     for start, end in windows:
         if start <= now < end:
             return State(True, start, end, end)
@@ -184,14 +198,18 @@ def state_at(schedule: Schedule, now: datetime) -> State:
 
 
 def _windows(
-    schedule: Schedule, first_day: date
+    schedule: Schedule, today: date
 ) -> tuple[list[tuple[datetime, datetime]], datetime]:
-    """Merged NT windows from ``first_day`` on, and where published data ends."""
+    """Merged NT windows a week around ``today``, and where published data ends."""
     merged: list[tuple[datetime, datetime]] = []
-    day = first_day
-    for _ in range(HORIZON_DAYS + 1):
+    # Look back too: a window that began on Friday still runs on Sunday.
+    # shortcut: an always-on schedule gets the edges of this range as its start
+    # and end, report them as None when someone uses those sensors.
+    reach = timedelta(days=HORIZON_DAYS - 1)
+    day = today - reach
+    while day <= today + reach:
         intervals = schedule.intervals_on(day)
-        if intervals is None and day != first_day:
+        if intervals is None and day > today:
             break
         for from_min, to_min in intervals or ():
             start, end = _instant(day, from_min), _instant(day, to_min)

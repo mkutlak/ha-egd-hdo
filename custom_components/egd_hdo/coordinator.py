@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import timedelta
-import json
 import logging
 from typing import Any
 
@@ -45,7 +44,7 @@ async def async_fetch_json(
             if len(body) > MAX_BYTES:
                 raise hdo.HdoDataError(f"{url} sent more than {MAX_BYTES} bytes")
         new_etag = resp.headers.get("ETag")
-    return json.loads(body), new_etag
+    return hdo.loads(body), new_etag
 
 
 class HdoCoordinator(DataUpdateCoordinator[hdo.Schedule]):
