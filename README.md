@@ -15,9 +15,21 @@ Pro každý nastavený kód HDO jedno zařízení se třemi entitami:
 | Začátek nízkého tarifu | sensor (čas) | začátek právě běžícího NT, jinak příštího |
 | Konec nízkého tarifu | sensor (čas) | konec právě běžícího NT, jinak příštího |
 
-Stav se přepne přesně v čase změny. Rozvrh se stahuje dvakrát denně.
-Když EG.D na dnešek žádný rozvrh nezveřejní, je stav `unknown`. Když ve zveřejněných dnech
-žádný nízký tarif není, je stav `off` a začátek i konec jsou `unknown`.
+### Stavy
+
+| Situace | Nízký tarif | Začátek a konec |
+|---|---|---|
+| Nízký tarif běží | `on` | běžící okno |
+| Nízký tarif neběží | `off` | příští okno |
+| V nejbližším týdnu není zveřejněný žádný nízký tarif | `off` | `unknown` |
+| EG.D na dnešek žádný rozvrh nezveřejnilo | `unknown` | `unknown` |
+| Po startu Home Assistantu se rozvrh nepodařilo načíst | `unavailable` | `unavailable` |
+
+- Stav se přepne přesně v čase změny.
+- Rozvrh se stahuje dvakrát denně. Když se stažení nepovede nebo přijdou vadná data, platí dál
+  poslední stažený rozvrh a do logu se zapíše varování.
+- Rozvrh se neukládá na disk. Po restartu Home Assistantu se stahuje znovu; dokud se to nepovede,
+  jsou entity `unavailable` a Home Assistant to zkouší sám znovu.
 
 ## Instalace
 
@@ -35,12 +47,18 @@ Bez HACS: zkopírujte složku `custom_components/egd_hdo` do `config/custom_comp
 
 ## Nastavení
 
-**Nastavení → Zařízení a služby → Přidat integraci → EG.D HDO**, pak:
+Připravte si:
+
+- **sazbu** z faktury za elektřinu, např. `D25d`,
+- **kód HDO** ze štítku přijímače nebo z displeje elektroměru, viz [Kde najdu kód HDO](#kde-najdu-kód-hdo),
+- u přijímače HDO i **PSČ** odběrného místa.
+
+Pak otevřete **Nastavení → Zařízení a služby → Přidat integraci → EG.D HDO** a projděte kroky:
 
 1. **Co spíná nízký tarif**: přijímač HDO v rozvaděči, chytrý elektroměr, spínací hodiny (kód `PH…`) nebo elektroměr TOU.
    U přijímače zadejte i **PSČ**; podle něj se určí region. Patří-li PSČ do dvou regionů EG.D,
    následuje krok **Region**: zkuste jeden a nabídnuté kódy porovnejte se štítkem přijímače.
-2. **Sazba a relé**, např. `D25d-relé1-TAR`. Sazbu najdete na faktuře.
+2. **Sazba a relé**, např. `D25d-relé1-TAR`.
    Konec říká, co relé spíná: `TAR` nízký tarif elektroměru, `TUV` ohřev vody,
    `PV` přímotopné vytápění, `AKU` akumulační vytápění, `PVTC` přímotopné vytápění
    tepelného čerpadla, `EMO` nabíjení elektromobilu. Zkratky určuje EG.D v
@@ -66,6 +84,8 @@ a přidáte znovu. Stejnou kombinaci regionu, sazby a kódu lze přidat jen jedn
 
 ### Když to nejde
 
+Při nastavení:
+
 - „Zadejte PSČ s 5 číslicemi.“: jen číslice, mezera uvnitř nevadí.
 - „Pro toto PSČ nemá EG.D region HDO.“: EG.D není váš distributor. Distributora najdete
   na faktuře; jinde v ČR je to ČEZ Distribuce nebo PREdistribuce.
@@ -73,6 +93,21 @@ a přidáte znovu. Stejnou kombinaci regionu, sazby a kódu lze přidat jen jedn
 - „API EG.D poslalo data, kterým integrace nerozumí.“: EG.D změnilo formát dat. Založte
   [issue](https://github.com/mkutlak/ha-egd-hdo/issues) a uveďte sazbu a typ zařízení;
   kód HDO ani PSČ neposílejte.
+- „Tento rozvrh HDO už je nastavený.“: stejný region, sazbu a kód už v Home Assistantu máte.
+
+Za provozu:
+
+- **Entity jsou `unavailable`**: po startu Home Assistantu se nepodařilo načíst rozvrh, protože EG.D
+  má výpadek nebo Home Assistant nemá internet. Nic nedělejte, Home Assistant to zkouší sám znovu.
+  Důvod ukazuje **Nastavení → Zařízení a služby → EG.D HDO**.
+- **Nízký tarif je `unknown`**: EG.D na dnešek rozvrh nezveřejnilo. Ověřte to ve
+  [vyhledávání časů HDO](https://www.egd.cz/casy-platnosti-nizkeho-tarifu) na webu EG.D.
+  Integrace to zkontroluje znovu o půlnoci a hned, jak stáhne nový rozvrh.
+- **Časy nesedí se skutečným přepínáním**: nejspíš máte nastavený jiný kód HDO nebo region.
+  Porovnejte časy s vyhledáváním EG.D, pak položku odeberte a přidejte se správným kódem.
+- **V logu je „Keeping the last EG.D schedule, update failed“**: stažení se nepovedlo a platí
+  poslední rozvrh. Další pokus proběhne za 12 hodin. Opakuje-li se to několik dní, založte
+  [issue](https://github.com/mkutlak/ha-egd-hdo/issues).
 
 ### Kde najdu kód HDO
 
@@ -86,7 +121,7 @@ a přidáte znovu. Stejnou kombinaci regionu, sazby a kódu lze přidat jen jedn
 - **Chytrý elektroměr**: kód je na displeji elektroměru nebo v aplikaci Distribuce24.
 - **Spínací hodiny**: kód začíná na `PH`.
 - **Kód nenajdete?** Porovnejte dnešní časy u jednotlivých voleb s tím, kdy se vám nízký tarif
-  opravdu přepíná, nebo s časy z [vyhledávání časů HDO](https://www.egd.cz/vyhledat-casy-hdo-pro-vasi-lokalitu) na webu EG.D.
+  opravdu přepíná, nebo s časy z [vyhledávání časů HDO](https://www.egd.cz/casy-platnosti-nizkeho-tarifu) na webu EG.D.
 
 ## Příklady
 
@@ -177,7 +212,7 @@ conditions:
 - Integrace volá jen `https://hdo.distribuce24.cz/casy` a `/region`, bez přihlášení a bez osobních údajů.
 - Ukládá jen region, sazbu a kód HDO. PSČ se použije jednou při nastavení; neukládá se ani neloguje.
 - Odpověď API má limit 16 MiB a každé použité pole se kontroluje. Vadná data aktualizaci zastaví,
-  stav se z nich nepočítá; zůstane poslední platný rozvrh.
+  stav se z nich nepočítá; dokud Home Assistant běží, platí poslední platný rozvrh (viz [Stavy](#stavy)).
 - Žádné závislosti mimo Home Assistant.
 - Zranitelnosti hlaste podle [SECURITY.md](SECURITY.md).
 
