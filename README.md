@@ -42,8 +42,11 @@ Bez HACS: zkopírujte složku `custom_components/egd_hdo` do `config/custom_comp
    následuje krok **Region**: zkuste jeden a nabídnuté kódy porovnejte se štítkem přijímače.
 2. **Sazba a relé**, např. `D25d-relé1-TAR`. Sazbu najdete na faktuře.
    Konec říká, co relé spíná: `TAR` nízký tarif elektroměru, `TUV` ohřev vody,
-   `AKU` akumulační vytápění, `EMO` nabíjení elektromobilu. Jedno relé může spínat víc věcí,
-   pak mají volby (např. `D25d-relé1-TAR` a `D25d-relé1-TUV`) stejné časy.
+   `PV` přímotopné vytápění, `AKU` akumulační vytápění, `PVTC` přímotopné vytápění
+   tepelného čerpadla, `EMO` nabíjení elektromobilu. Zkratky určuje EG.D v
+   [připojovacích podmínkách](https://www.egd.cz/sites/default/files/2026-01/egd_pripojovaci_podminky_nn_01_01_2026_0.pdf).
+   `PT` (jen sazba C46d na chytrém elektroměru) EG.D nevysvětluje; podle časů jde o přímotop.
+   Jedno relé může spínat víc věcí, pak mají volby (např. `D25d-relé1-TAR` a `D25d-relé1-TUV`) stejné časy.
 3. **Kód HDO**, viz [Kde najdu kód HDO](#kde-najdu-kód-hdo).
    U každé volby jsou vidět dnešní časy NT, takže je můžete porovnat se skutečností;
    `—` znamená, že kód dnes žádný NT nemá. Odpovídá-li sazbě jediný kód, tento krok se přeskočí.
